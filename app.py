@@ -162,6 +162,8 @@ def run_job(job_id: str, url: str, quality: str):
         finished_ok = True
     except Exception as e:
         msg = str(e)
+        import traceback
+        traceback.print_exc()
         job["status"] = "error"
         job["error"] = ar_error(msg)
         job["raw"] = msg[:300]
@@ -242,6 +244,7 @@ def api_progress(job_id: str):
         "error": job.get("error"),
         "title": job.get("title"),
         "size": job.get("size"),
+        "raw": job.get("raw"),
     }
 
 
