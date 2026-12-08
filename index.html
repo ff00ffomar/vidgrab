@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>تحميل فيديو</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#0b1020; --card:#141a2e; --card2:#1b2340; --line:#26304f;
+    --txt:#eef2ff; --mut:#93a0c4; --acc:#4f7cff; --acc2:#8b5cf6;
+    --ok:#22c55e; --err:#f43f5e;
+  }
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
+    font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;}
+  body{min-height:100vh;display:flex;flex-direction:column;align-items:center;
+    padding:22px 16px calc(28px + env(safe-area-inset-bottom));
+    background:radial-gradient(1000px 500px at 50% -10%,#1b2a5c 0%,transparent 60%),var(--bg);}
+  .wrap{width:100%;max-width:560px}
+  header{text-align:center;margin:6px 0 18px}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.3px}
+  h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--mut);font-size:14px;margin:0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;
+    box-shadow:0 12px 40px rgba(0,0,0,.35)}
+  .inputRow{display:flex;gap:8px;align-items:stretch}
+  input[type=url]{flex:1;min-width:0;background:var(--card2);border:1px solid var(--line);color:var(--txt);
+    border-radius:13px;padding:14px 14px;font-size:15px;outline:none;direction:ltr;text-align:left}
+  input[type=url]:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(79,124,255,.18)}
+  .paste{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:13px;
+    padding:0 14px;font-size:14px;font-family:inherit;cursor:pointer;white-space:nowrap}
+  .paste:active{transform:scale(.97)}
+  .label{color:var(--mut);font-size:13px;margin:16px 0 8px}
+  .chips{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .chip{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:12px;
+    padding:12px 10px;font-size:14px;font-family:inherit;cursor:pointer;text-align:center;transition:.15s}
+  .chip small{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+  .chip.on{border-color:var(--acc);background:linear-gradient(180deg,rgba(79,124,255,.22),rgba(139,92,246,.12));
+    box-shadow:0 0 0 1px var(--acc) inset}
+  .chip:disabled{opacity:.35;cursor:not-allowed}
+  .go{width:100%;margin-top:16px;border:0;border-radius:14px;padding:16px;font-size:17px;font-weight:700;
+    font-family:inherit;color:#fff;cursor:pointer;
+    background:linear-gradient(90deg,var(--acc),var(--acc2));box-shadow:0 8px 24px rgba(79,124,255,.35)}
+  .go:disabled{opacity:.55;box-shadow:none;cursor:default}
+  .go:active{transform:translateY(1px)}
+  .meta{display:none;gap:12px;margin-top:14px;align-items:center}
+  .meta.show{display:flex}
+  .meta img{width:76px;height:76px;object-fit:cover;border-radius:10px;background:var(--card2);flex:none}
+  .meta .t{font-size:14px;line-height:1.45;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+  .meta .d{color:var(--mut);font-size:12px;margin-top:4px}
+  .prog{display:none;margin-top:16px}
+  .prog.show{display:block}
+  .bar{height:10px;border-radius:99px;background:var(--card2);overflow:hidden;border:1px solid var(--line)}
+  .bar i{display:block;height:100%;width:0%;border-radius:99px;
+    background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .35s ease}
+  .pinfo{display:flex;justify-content:space-between;color:var(--mut);font-size:12.5px;margin-top:7px}
+  .msg{margin-top:14px;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.5;display:none}
+  .msg.show{display:block}
+  .msg.err{background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.45);color:#ffd7de}
+  .msg.ok{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.45);color:#d6ffe4}
+  .msg.info{background:rgba(79,124,255,.12);border:1px solid rgba(79,124,255,.45);color:#dbe6ff}
+  .dl{display:none;margin-top:12px;text-align:center}
+  .dl.show{display:block}
+  .dl a{display:inline-block;background:rgba(34,197,94,.16);border:1px solid rgba(34,197,94,.5);color:#d6ffe4;
+    text-decoration:none;padding:12px 20px;border-radius:12px;font-size:15px}
+  .sites{color:var(--mut);font-size:12.5px;text-align:center;margin-top:18px;line-height:1.7}
+  .sites b{color:#c3cdf0;font-weight:600}
+  .boot{display:none;text-align:center;color:var(--mut);font-size:13px;margin-bottom:14px}
+  .boot.show{display:block}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc);margin-inline-end:6px;
+    animation:p 1s infinite alternate}
+  @keyframes p{from{opacity:.25}to{opacity:1}}
+  footer{color:#5b678a;font-size:11.5px;text-align:center;margin-top:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>تحميل <span>فيديو</span></h1>
+    <p class="sub">حط اللينك، اختار الجودة، ونزّله على طول</p>
+  </header>
+
+  <div class="boot" id="boot"><span class="dot"></span><span id="bootTxt">بنصحّي السيرفر… أول فتحة بتاخد شوية ثواني</span></div>
+
+  <div class="card">
+    <div class="inputRow">
+      <input id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+             placeholder="https://www.tiktok.com/...">
+      <button class="paste" id="pasteBtn" type="button">الصق</button>
+    </div>
+
+    <div class="meta" id="meta">
+      <img id="thumb" alt="">
+      <div>
+        <div class="t" id="mtitle"></div>
+        <div class="d" id="mdetail"></div>
+      </div>
+    </div>
+
+    <div class="label">الجودة</div>
+    <div class="chips" id="chips">
+      <button class="chip on" data-q="best" type="button">أفضل جودة<small>حتى 1080p</small></button>
+      <button class="chip" data-q="720" type="button">720p<small>أسرع وأخف</small></button>
+      <button class="chip" data-q="480" type="button">480p<small>أوفر للنت</small></button>
+      <button class="chip" data-q="audio" type="button">صوت فقط<small>MP3</small></button>
+    </div>
+
+    <button class="go" id="go" type="button">حمّل</button>
+
+    <div class="prog" id="prog">
+      <div class="bar"><i id="fill"></i></div>
+      <div class="pinfo"><span id="pstate">جاري التحميل…</span><span id="ppct">0%</span></div>
+    </div>
+
+    <div class="msg" id="msg"></div>
+    <div class="dl" id="dl"><a id="dlLink" href="#">اضغط هنا لو التحميل مبدأش لوحده</a></div>
+  </div>
+
+  <div class="sites">
+    بيشتغل مع <b>تيك توك</b> · <b>إنستجرام</b> · <b>يوتيوب</b> · <b>تويتر/X</b> · <b>فيسبوك</b> · <b>بنترست</b> وأكتر من 1000 موقع
+  </div>
+  <footer>ملحوظة: بيحمّل الفيديوهات العامة بس. الفيديوهات الخاصة أو اللي محتاجة تسجيل دخول مش هتشتغل.</footer>
+</div>
+
+<script>
+(function(){
+  var $ = function(id){return document.getElementById(id)};
+  var urlEl=$('url'), goBtn=$('go'), chips=$('chips'), msg=$('msg'), prog=$('prog'),
+      fill=$('fill'), pstate=$('pstate'), ppct=$('ppct'), dl=$('dl'), dlLink=$('dlLink'),
+      meta=$('meta'), thumb=$('thumb'), mtitle=$('mtitle'), mdetail=$('mdetail');
+  var quality='best', busy=false, pollTimer=null, warmed=false;
+
+  function showMsg(kind, text){
+    msg.className='msg show '+kind; msg.textContent=text;
+  }
+  function clearMsg(){ msg.className='msg'; msg.textContent=''; }
+  function fmtSize(b){
+    if(!b) return '';
+    if(b>1048576) return (b/1048576).toFixed(1)+' ميجا';
+    return Math.round(b/1024)+' كيلو';
+  }
+  function fmtDur(s){
+    if(!s) return '';
+    s=Math.round(s); var m=Math.floor(s/60), r=s%60;
+    return m+':'+(r<10?'0':'')+r;
+  }
+
+  // warm-up: Render free tier sleeps; tell the user instead of a dead page
+  function warm(){
+    var tries=0;
+    (function ping(){
+      tries++;
+      fetch('/health',{cache:'no-store'}).then(function(r){
+        if(r.ok){ warmed=true; $('boot').className='boot'; goBtn.disabled=false; }
+        else throw 0;
+      }).catch(function(){
+        if(tries>=20){ $('bootTxt').textContent='السيرفر مش راضي يصحى، استنى شوية وجرب تاني'; return; }
+        $('bootTxt').textContent='بنصحّي السيرفر… ('+tries+') أول فتحة بتاخد شوية ثواني';
+        setTimeout(ping, 2500);
+      });
+    })();
+  }
+  goBtn.disabled=true; warm();
+
+  // quality chips
+  chips.addEventListener('click', function(e){
+    var b=e.target.closest('.chip'); if(!b||b.disabled) return;
+    [].forEach.call(chips.children,function(c){c.classList.remove('on')});
+    b.classList.add('on'); quality=b.getAttribute('data-q');
+  });
+
+  // paste from clipboard
+  $('pasteBtn').addEventListener('click', function(){
+    if(navigator.clipboard && navigator.clipboard.readText){
+      navigator.clipboard.readText().then(function(t){
+        if(t){ urlEl.value=t.trim(); loadInfo(); }
+      }).catch(function(){ urlEl.focus(); showMsg('info','اضغط مطوّل على الخانة واختار لصق'); });
+    } else { urlEl.focus(); }
+  });
+
+  // auto paste from ?url=
+  var qp=new URLSearchParams(location.search).get('url');
+  if(qp){ urlEl.value=qp; }
+
+  var infoTimer=null;
+  function loadInfo(){
+    var u=urlEl.value.trim();
+    clearMsg(); dl.className='dl'; meta.className='meta';
+    if(!/^https?:\/\//i.test(u)) return;
+    clearTimeout(infoTimer);
+    infoTimer=setTimeout(function(){
+      fetch('/api/info?url='+encodeURIComponent(u)).then(function(r){
+        return r.json().then(function(j){ if(!r.ok) throw new Error(j.detail||'مش قادر أقرا اللينك'); return j; });
+      }).then(function(j){
+        if(j.title){ mtitle.textContent=j.title; }
+        var bits=[];
+        if(j.duration) bits.push(fmtDur(j.duration));
+        if(j.extractor) bits.push(j.extractor);
+        mdetail.textContent=bits.join(' · ');
+        if(j.thumbnail){ thumb.src=j.thumbnail; thumb.style.display='block'; }
+        else { thumb.style.display='none'; }
+        meta.className='meta show';
+        // disable qualities the video doesn't have
+        var hs=j.heights||[];
+        [].forEach.call(chips.children,function(c){
+          var q=c.getAttribute('data-q');
+          if(q==='audio'){ c.disabled=false; return; }
+          if(!hs.length){ c.disabled=false; return; }
+          var max = q==='best'?1080:(q==='720'?720:480);
+          c.disabled = !hs.some(function(h){return h<=max});
+        });
+      }).catch(function(err){
+        showMsg('err', err.message||'مش قادر أقرا اللينك ده');
+      });
+    }, 500);
+  }
+  urlEl.addEventListener('input', loadInfo);
+  urlEl.addEventListener('paste', function(){ setTimeout(loadInfo,50); });
+  if(qp) loadInfo();
+
+  function reset(){
+    prog.className='prog'; fill.style.width='0%'; ppct.textContent='0%';
+    dl.className='dl'; clearMsg();
+  }
+
+  goBtn.addEventListener('click', function(){
+    var u=urlEl.value.trim();
+    if(!/^https?:\/\//i.test(u)){ showMsg('err','حط لينك صحيح يبدأ بـ https://'); return; }
+    if(busy) return;
+    busy=true; goBtn.disabled=true; goBtn.textContent='بنجهّز…'; reset();
+    prog.className='prog show'; pstate.textContent='بنجهّز التحميل…';
+
+    fetch('/api/prepare',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({url:u,quality:quality})})
+      .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.detail||'حصلت مشكلة'); return j; }); })
+      .then(function(j){ poll(j.job); })
+      .catch(function(err){
+        busy=false; goBtn.disabled=false; goBtn.textContent='حمّل';
+        prog.className='prog'; showMsg('err', err.message||'حصلت مشكلة في التحميل');
+      });
+  });
+
+  function poll(job){
+    var last=0;
+    pollTimer=setInterval(function(){
+      fetch('/api/progress/'+job).then(function(r){return r.json()}).then(function(j){
+        var pct = j.percent||0;
+        if(pct<last) pct=last; last=pct;
+        fill.style.width=Math.max(pct,3)+'%';
+        ppct.textContent=(j.status==='ready'?'100':Math.round(pct))+'%';
+        if(j.status==='downloading'){
+          var sp = j.speed? (j.speed>1048576? (j.speed/1048576).toFixed(1)+' ميجا/ث' : Math.round(j.speed/1024)+' كيلو/ث') : '';
+          pstate.textContent = j.stage==='processing' ? 'بنجهّز الملف…' : ('بينزل' + (sp? ' · '+sp : ''));
+        } else if(j.status==='ready'){
+          clearInterval(pollTimer);
+          pstate.textContent='خلص ✓';
+          fill.style.width='100%';
+          showMsg('ok','الملف جاهز'+(j.size?' ('+fmtSize(j.size)+')':'')+'، التحميل بيبدأ لوحده.');
+          dlLink.href='/api/file/'+job;
+          dl.className='dl show';
+          window.location.href='/api/file/'+job;
+          setTimeout(function(){ busy=false; goBtn.disabled=false; goBtn.textContent='حمّل تاني'; },1500);
+        } else if(j.status==='error'){
+          clearInterval(pollTimer);
+          prog.className='prog';
+          showMsg('err', j.error||'حصلت مشكلة');
+          busy=false; goBtn.disabled=false; goBtn.textContent='حمّل';
+        }
+      }).catch(function(){
+        clearInterval(pollTimer);
+        prog.className='prog'; showMsg('err','الاتصال بالسيرفر انقطع، جرب تاني');
+        busy=false; goBtn.disabled=false; goBtn.textContent='حمّل';
+      });
+    }, 800);
+  }
+})();
+</script>
+</body>
+</html>
