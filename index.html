@@ -201,15 +201,6 @@
         if(j.thumbnail){ thumb.src=j.thumbnail; thumb.style.display='block'; }
         else { thumb.style.display='none'; }
         meta.className='meta show';
-        // disable qualities the video doesn't have
-        var hs=j.heights||[];
-        [].forEach.call(chips.children,function(c){
-          var q=c.getAttribute('data-q');
-          if(q==='audio'){ c.disabled=false; return; }
-          if(!hs.length){ c.disabled=false; return; }
-          var max = q==='best'?1080:(q==='720'?720:480);
-          c.disabled = !hs.some(function(h){return h<=max});
-        });
       }).catch(function(err){
         showMsg('err', err.message||'مش قادر أقرا اللينك ده');
       });
