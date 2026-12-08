@@ -312,6 +312,33 @@ def api_info(url: str):
         raise HTTPException(status_code=422, detail=ar_error(str(e)))
 
 
+@app.get("/api/probe")
+def api_probe(url: str, clients: str = "", skip: str = ""):
+    """Diagnostic: try one YouTube player-client combination and report the raw outcome."""
+    opts = base_opts()
+    opts["skip_download"] = True
+    ea = {}
+    if clients:
+        ea["player_client"] = [c.strip() for c in clients.split(",") if c.strip()]
+    if skip:
+        ea["player_skip"] = [c.strip() for c in skip.split(",") if c.strip()]
+    if ea:
+        opts["extractor_args"] = {"youtube": ea}
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+        fmts = info.get("formats") or []
+        return {
+            "ok": True,
+            "title": info.get("title"),
+            "formats": len(fmts),
+            "has_video": any(f.get("vcodec") not in (None, "none") for f in fmts),
+            "extractor": info.get("extractor_key"),
+        }
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:220]}
+
+
 @app.post("/api/prepare")
 def api_prepare(payload: dict):
     url = (str(payload.get("url") or "")).strip()
