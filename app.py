@@ -31,15 +31,41 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36")
 
 COOKIES_FILE = None
-_raw = os.environ.get("COOKIES_B64") or os.environ.get("YT_COOKIES_B64")
-if _raw:
+
+
+def _load_cookies():
+    """Optional: COOKIES_B64 (base64 of a Netscape cookies.txt) or COOKIES_TXT (the text itself).
+    Unset means exactly the old behaviour: no cookies, no account needed."""
+    b64 = os.environ.get("COOKIES_B64") or os.environ.get("YT_COOKIES_B64") or ""
+    txt = os.environ.get("COOKIES_TXT") or ""
+    data = b""
     try:
-        _p = os.path.join(TMP, "cookies.txt")
-        with open(_p, "wb") as f:
-            f.write(base64.b64decode(_raw))
-        COOKIES_FILE = _p
+        if b64.strip():
+            data = base64.b64decode(b64.strip(), validate=False)
+        elif txt.strip():
+            data = txt.encode("utf-8")
     except Exception:
-        COOKIES_FILE = None
+        traceback.print_exc()
+        return None
+    if not data:
+        return None
+    body = data.decode("utf-8", "ignore")
+    if "Netscape HTTP Cookie File" not in body and "\t" not in body:
+        print("COOKIES env var is not in Netscape cookies.txt format; ignoring it")
+        return None
+    path = os.path.join(TMP, "cookies.txt")
+    try:
+        with open(path, "wb") as f:
+            f.write(data)
+        os.chmod(path, 0o600)
+        print(f"cookies loaded: {sum(1 for ln in body.splitlines() if ln and not ln.startswith('#'))} entries")
+        return path
+    except Exception:
+        traceback.print_exc()
+        return None
+
+
+COOKIES_FILE = _load_cookies()
 
 JOBS = {}
 LOCK = threading.Lock()
