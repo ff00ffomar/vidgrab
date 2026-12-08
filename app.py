@@ -73,7 +73,10 @@ ACTIVE = {"n": 0}
 
 app = FastAPI(title="VidGrab")
 
-APP_PASSWORD = os.environ.get("APP_PASSWORD", "").strip()
+APP_PASSWORD = (os.environ.get("APP_PASSWORD")
+                or os.environ.get("SITE_PASSWORD")
+                or os.environ.get("VIDGRAB_PASSWORD")
+                or "").strip()
 
 
 @app.middleware("http")
