@@ -7,9 +7,11 @@ import threading
 import tempfile
 import traceback
 
+import secrets
+
 import yt_dlp
-from fastapi import FastAPI, HTTPException, BackgroundTasks
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Request
+from fastapi.responses import HTMLResponse, FileResponse, Response
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 TMP = os.path.join(tempfile.gettempdir(), "vidgrab")
@@ -44,6 +46,31 @@ LOCK = threading.Lock()
 ACTIVE = {"n": 0}
 
 app = FastAPI(title="VidGrab")
+
+APP_PASSWORD = os.environ.get("APP_PASSWORD", "").strip()
+
+
+@app.middleware("http")
+async def basic_auth(request: Request, call_next):
+    """Password-only HTTP Basic Auth, same scheme as reel-montage: any username, only the password is compared."""
+    if not APP_PASSWORD:
+        return await call_next(request)
+    ok = False
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("basic "):
+        try:
+            raw = base64.b64decode(header.split(" ", 1)[1]).decode("utf-8", "ignore")
+            supplied = raw.split(":", 1)[1] if ":" in raw else ""
+            ok = secrets.compare_digest(supplied, APP_PASSWORD)
+        except Exception:
+            ok = False
+    if not ok:
+        return Response(
+            content="Unauthorized",
+            status_code=401,
+            headers={"WWW-Authenticate": 'Basic realm="vidgrab", charset="UTF-8"'},
+        )
+    return await call_next(request)
 
 
 def base_opts():
