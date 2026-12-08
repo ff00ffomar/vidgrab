@@ -3,14 +3,13 @@ import re
 import time
 import uuid
 import base64
-import shutil
 import threading
 import tempfile
-from typing import Optional
+import traceback
 
 import yt_dlp
 from fastapi import FastAPI, HTTPException, BackgroundTasks
-from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, FileResponse
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 TMP = os.path.join(tempfile.gettempdir(), "vidgrab")
@@ -25,6 +24,9 @@ QUALITIES = {
     "480": "bv*[height<=480]+ba/b[height<=480]/b",
     "audio": "ba/b",
 }
+
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36")
 
 COOKIES_FILE = None
 _raw = os.environ.get("COOKIES_B64") or os.environ.get("YT_COOKIES_B64")
@@ -58,6 +60,12 @@ def base_opts():
         "prefer_ffmpeg": True,
         "merge_output_format": "mp4",
         "cachedir": False,
+        "http_headers": {
+            "User-Agent": UA,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
+        },
+        "extractor_args": {"generic": {"impersonate": ""}},
         "outtmpl": os.path.join(TMP, "%(id)s.%(ext)s"),
         "restrictfilenames": False,
     }
@@ -66,21 +74,79 @@ def base_opts():
     return o
 
 
+def impersonate_opts():
+    """Options with full browser impersonation, for Cloudflare / bot-check pages."""
+    o = base_opts()
+    o["extractor_args"] = {"generic": {"impersonate": ""}}
+    try:
+        from yt_dlp.networking.impersonate import ImpersonateTarget
+        o["impersonate"] = ImpersonateTarget("chrome")
+    except Exception:
+        o["impersonate"] = "chrome"
+    return o
+
+
+def build_opts(quality, hooks=None):
+    o = base_opts()
+    o["format"] = QUALITIES.get(quality, QUALITIES["best"])
+    if hooks:
+        o["progress_hooks"] = hooks
+    if quality == "audio":
+        o["postprocessors"] = [{
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "mp3",
+            "preferredquality": "192",
+        }]
+    return o
+
+
+def is_block(msg: str) -> bool:
+    m = (msg or "").lower()
+    keys = ("403", "cloudflare", "anti-bot", "challenge", "captcha",
+            "just a moment", "access denied", "forbidden", "bot check",
+            "unable to download webpage")
+    return any(k in m for k in keys)
+
+
 def ar_error(msg: str) -> str:
     m = (msg or "").lower()
     if "sign in to confirm" in m or "not a bot" in m:
-        return "يوتيوب رافض التحميل من السيرفر (بيطلب تسجيل دخول). جرب لينك تاني أو موقع تاني."
-    if "empty media response" in m or "login required" in m or "checkpoint" in m or "rate-limit" in m:
-        return "إنستجرام/فيسبوك محتاجين تسجيل دخول للفيديو ده. جرب لينك عام (Public) أو موقع تاني."
+        return "يوتيوب مش راضي يسلّم الفيديو للسيرفر (بيطلب تسجيل دخول). جرّب لينك من موقع تاني أو لينك مباشر للفيديو."
+    if "player response" in m or ("youtube" in m and "extract" in m):
+        return "يوتيوب مش راضي يسلّم الفيديو للسيرفر. جرّب لينك من موقع تاني أو لينك مباشر للفيديو (.mp4)."
+    if "empty media response" in m or "login required" in m or "checkpoint" in m:
+        return "إنستجرام/فيسبوك محتاجين تسجيل دخول للفيديو ده. جرّب لينك عام (Public) أو موقع تاني."
+    if is_block(m):
+        return ("الموقع ده بيحجب السيرفر (حماية Cloudflare ضد البوت). "
+                "جرّب تلصق اللينك المباشر للفيديو (اللي بيبدأ بـ .mp4 أو .m3u8) أو لينك من موقع تاني.")
     if "unsupported url" in m:
-        return "الموقع ده مش مدعوم. جرب لينك من تيك توك أو إنستجرام أو يوتيوب أو تويتر أو فيسبوك أو بنترست."
+        return ("الموقع ده مش مدعوم. جرّب لينك من تيك توك أو إنستجرام أو يوتيوب أو تويتر أو فيسبوك أو بنترست، "
+                "أو اللينك المباشر للفيديو.")
     if "private" in m or "not available" in m or "removed" in m or "404" in m:
         return "الفيديو مش موجود أو خاص. اتأكد من اللينك وجرب تاني."
     if "timed out" in m or "timeout" in m:
         return "التحميل خد وقت أطول من المسموح. جرب تاني أو جودة أقل."
     if "no video" in m or "no formats" in m:
-        return "مفيش فيديو في اللينك ده."
+        return "مفيش فيديو في اللينك ده. جرّب لينك تاني."
+    if "drm" in m:
+        return "الفيديو محمي بـ DRM ومش ممكن يتحمّل."
     return "حصلت مشكلة في التحميل. جرب لينك تاني."
+
+
+def extract_with_fallback(url, opts, download):
+    """Run yt-dlp, and if the site blocks the server, retry with browser impersonation."""
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            return ydl.extract_info(url, download=download), False
+    except Exception as e:
+        if not is_block(str(e)):
+            raise
+        retry = impersonate_opts()
+        for k in ("format", "progress_hooks", "postprocessors"):
+            if k in opts:
+                retry[k] = opts[k]
+        with yt_dlp.YoutubeDL(retry) as ydl:
+            return ydl.extract_info(url, download=download), True
 
 
 def purge_old():
@@ -99,11 +165,7 @@ def purge_old():
 
 def run_job(job_id: str, url: str, quality: str):
     job = JOBS[job_id]
-    finished_ok = False
     try:
-        opts = base_opts()
-        opts["format"] = QUALITIES.get(quality, QUALITIES["best"])
-
         def hook(d):
             try:
                 if d.get("status") == "downloading":
@@ -119,36 +181,30 @@ def run_job(job_id: str, url: str, quality: str):
             except Exception:
                 pass
 
-        opts["progress_hooks"] = [hook]
+        opts = build_opts(quality, [hook])
+        info, used_imp = extract_with_fallback(url, opts, True)
+        job["impersonated"] = used_imp
 
-        if quality == "audio":
-            opts["postprocessors"] = [{
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-                "preferredquality": "192",
-            }]
-
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=True)
-            path = None
-            rd = (info or {}).get("requested_downloads") or []
-            if rd and rd[0].get("filepath"):
-                path = rd[0]["filepath"]
-            if not path or not os.path.exists(path):
+        path = None
+        rd = (info or {}).get("requested_downloads") or []
+        if rd and rd[0].get("filepath"):
+            path = rd[0]["filepath"]
+        if not path or not os.path.exists(path):
+            with yt_dlp.YoutubeDL(base_opts()) as ydl:
                 base = ydl.prepare_filename(info)
-                cand = base
-                if quality == "audio":
-                    cand = os.path.splitext(base)[0] + ".mp3"
-                if os.path.exists(cand):
-                    path = cand
-            if not path or not os.path.exists(path):
-                vid = str((info or {}).get("id") or "")
-                for f in os.listdir(TMP):
-                    if vid and f.startswith(vid):
-                        path = os.path.join(TMP, f)
-                        break
-            if not path or not os.path.exists(path):
-                raise RuntimeError("الملف مش اتكوّن")
+            cand = base
+            if quality == "audio":
+                cand = os.path.splitext(base)[0] + ".mp3"
+            if os.path.exists(cand):
+                path = cand
+        if not path or not os.path.exists(path):
+            vid = str((info or {}).get("id") or "")
+            for f in os.listdir(TMP):
+                if vid and f.startswith(vid):
+                    path = os.path.join(TMP, f)
+                    break
+        if not path or not os.path.exists(path):
+            raise RuntimeError("الملف مش اتكوّن")
 
         title = (info.get("title") or "video").strip()
         title = re.sub(r"[\\/:*?\"<>|]+", " ", title).strip()[:80] or "video"
@@ -159,10 +215,8 @@ def run_job(job_id: str, url: str, quality: str):
         job["title"] = info.get("title")
         job["percent"] = 100.0
         job["status"] = "ready"
-        finished_ok = True
     except Exception as e:
         msg = str(e)
-        import traceback
         traceback.print_exc()
         job["status"] = "error"
         job["error"] = ar_error(msg)
@@ -174,8 +228,7 @@ def run_job(job_id: str, url: str, quality: str):
 
 @app.get("/", response_class=HTMLResponse)
 def index():
-    p = os.path.join(APP_DIR, "index.html")
-    with open(p, "r", encoding="utf-8") as f:
+    with open(os.path.join(APP_DIR, "index.html"), "r", encoding="utf-8") as f:
         return HTMLResponse(f.read())
 
 
@@ -192,8 +245,7 @@ def api_info(url: str):
     try:
         opts = base_opts()
         opts["skip_download"] = True
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=False)
+        info, _ = extract_with_fallback(url, opts, False)
         heights = sorted({f.get("height") for f in (info.get("formats") or []) if f.get("height")}, reverse=True)
         return {
             "title": info.get("title"),
@@ -202,7 +254,6 @@ def api_info(url: str):
             "uploader": info.get("uploader"),
             "extractor": info.get("extractor_key"),
             "heights": heights[:8],
-            "has_audio": True,
         }
     except Exception as e:
         raise HTTPException(status_code=422, detail=ar_error(str(e)))
@@ -223,7 +274,8 @@ def api_prepare(payload: dict):
         jid = uuid.uuid4().hex[:12]
         JOBS[jid] = {
             "id": jid, "url": url, "quality": quality, "status": "downloading",
-            "percent": 0.0, "speed": 0, "eta": 0, "created": time.time(), "stage": "downloading",
+            "percent": 0.0, "speed": 0, "eta": 0, "created": time.time(),
+            "stage": "downloading",
         }
         ACTIVE["n"] += 1
     threading.Thread(target=run_job, args=(jid, url, quality), daemon=True).start()
@@ -244,6 +296,7 @@ def api_progress(job_id: str):
         "error": job.get("error"),
         "title": job.get("title"),
         "size": job.get("size"),
+        "impersonated": job.get("impersonated", False),
         "raw": job.get("raw"),
     }
 
